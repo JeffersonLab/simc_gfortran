@@ -1578,7 +1578,7 @@ C If using Coulomb corrections, include focusing factor
 !phi is projection on x-y plane (so phi=0 is down, sos=pi/2, hms=3*pi/2.
 !
 !theta=acos( (cos(theta0)-dy*sin(theta0)*sin(phi0))/ sqrt(1+dx**2+dy**2) )
-!phi=atan( (dy*cos(theta0)+sin(theta0)*sin(phi0)) / (sin(theta0)*cos(phi0)+dx) )
+!phi=atan2( dy*cos(theta0)+sin(theta0)*sin(phi0), dx )
 !
 ! Note that these formulae assume phi0=pi/2 or 3*pi/2 (thus the sin(phi0)
 ! gives a -/+ sign for the HMS/SOS).  Thus, we set the cos(phi0) term to zero.
@@ -1587,7 +1587,8 @@ C If using Coulomb corrections, include focusing factor
 	real*8 theta0,phi0	!central physics angles of spectrometer.
 	real*8 theta,phi	!physics angles for event.
 	real*8 r,sinth,costh,sinph,cosph	!intermediate variables.
-	real*8 tmp
+	real*8 tmp,lab_y
+	real*8, parameter :: full_turn=2.d0*acos(-1.d0)
 
 	include 'constants.inc'
 
@@ -1604,14 +1605,17 @@ C If using Coulomb corrections, include focusing factor
 
 	tmp=(costh - dy*sinth*sinph) / r
 	if (abs(tmp).gt.1) write(6,*) 'tmp=',tmp
-	theta = acos( (costh - dy*sinth*sinph) / r )
-	if (dx.ne.0.0) then
-	  phi = atan( (dy*costh + sinth*sinph) / dx )	!gives -90 to 90 deg.
-	  if (phi.le.0) phi=phi+pi			!make 0 to 180 deg.
-	  if (sinph.lt.0.) phi=phi+pi		!add pi to phi for HMS
+	theta = acos(max(-1.d0,min(1.d0,tmp)))
+! Wide throws can cross the beam. Use the ray's actual transverse
+! components instead of forcing the azimuth onto the central arm's side.
+	lab_y = dy*costh + sinth*sinph
+	if (dx.eq.0.d0.and.lab_y.eq.0.d0) then
+	  phi = modulo(phi0,full_turn)	!undefined on the beam axis
 	else
-	  phi = phi0
+	  phi = atan2(lab_y,dx)
+	  if (phi.lt.0.d0) phi=phi+full_turn
 	endif
+	if (phi.ge.full_turn) phi=0.d0
 
 	return
 	end
